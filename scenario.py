@@ -115,10 +115,48 @@ def validate_plan(plan, M, H):
     assert np.all((plan >= 0) & (plan <= H)), f"plan : valeurs entre 0 et {H} (fictif)"
 
 
+    # =============================================================================
+# SCÉNARIOS (les données)
+# =============================================================================
 
 def load_toy():
-    """-> cost (M x H), reward (M,), t_lim"""
-    raise NotImplementedError
+    """
+    Scénario jouet : l'exemple du tableau 5 de l'article.
+    6 missions, 2 hélicoptères, 30 h maximum chacun, 101 personnes au total.
+
+    Sert à TESTER le code, car on connaît la bonne réponse :
+      - le plan de l'article [0, 2, 0, 2, 0, 1] sauve 81 personnes (25 h / 25 h) ;
+      - le meilleur plan possible [0, 2, 0, 0, 1, 1] sauve 96 personnes (23 h / 30 h),
+        vérifié en testant les 729 plans possibles.
+    Si la PSO trouve 96 sur ce scénario, elle fonctionne.
+
+    Reçoit : rien
+    Renvoie : cost (6, 2), reward (6,), t_lim
+    Exemple : cost, reward, t_lim = load_toy()
+              cost[3, 1]   # -> 6.0 : la mission 4 prend 6 h à H2
+    """
+    # Heures de vol : une LIGNE par mission, colonne 0 = H1, colonne 1 = H2
+    cost = np.array([
+        #  H1   H2
+        [   3,   3],   # mission 1
+        [  15,  15],   # mission 2
+        [   2,   1],   # mission 3
+        [  18,   6],   # mission 4
+        [  20,   5],   # mission 5
+        [1000,  25],   # mission 6 : 1000 h = impossible pour H1 (trop petit)
+    ], dtype=float)    # dtype=float : nombres à virgule (des heures)
+
+    # Personnes sauvées par mission, dans le même ordre que les lignes de cost
+    reward = np.array([1, 5, 10, 15, 20, 50], dtype=float)
+
+    # Heures de vol maximum pour chaque hélicoptère
+    t_lim = 30.0
+
+    # Garde-fou : vérifie que les tableaux respectent les conventions
+    validate_scenario(cost, reward, t_lim)
+
+    return cost, reward, t_lim
+
 
 def fitness(plan, reward): ...
 def helicopter_times(plan, cost): ...
