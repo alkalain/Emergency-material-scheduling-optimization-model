@@ -290,5 +290,30 @@ def random_feasible_plan(cost, t_lim, rng):
                 still.append(m)
         remaining = still     # l'hélicoptère suivant essaie les missions restantes
     return plan
+# =============================================================================
+# SCÉNARIO DE BASE (générer de grands scénarios)
+# =============================================================================
+
+def mission_cost(distance_km, evacuees, capacity):
+    """
+    Heures de vol d'une mission (éq. 8 de l'article, étendue aux allers-retours).
+    Si le site a plus de personnes que de places, l'hélicoptère fait plusieurs
+    allers-retours (choix du groupe, voir docs/hypotheses.md).
+
+    temps = trajets × (aller-retour + décollage/atterrissage) + embarquement de chaque personne
+
+    Reçoit : distance base-site (km), nombre de personnes, places de l'hélicoptère
+    Renvoie : un nombre d'heures
+    Exemple : mission_cost(50, 25, 5)    # -> 3.95 h : petit (5 places), 5 trajets
+              mission_cost(50, 25, 25)   # -> 1.12 h : grand (25 places), 1 trajet
+    """
+    # Nombre d'allers-retours : on arrondit au-dessus (25 personnes, 5 places -> 5 trajets)
+    trips = int(np.ceil(evacuees / capacity))
+
+    # Un aller-retour = 2 × distance / vitesse, plus le décollage et l'atterrissage
+    one_trip = 2 * distance_km / SPEED_KMH + T_TL
+
+    # Total : tous les trajets, plus 1 minute d'embarquement par personne
+    return trips * one_trip + evacuees * T_LOAD
 
 def make_scenario(n_missions, fleet, t_lim, seed): ...
