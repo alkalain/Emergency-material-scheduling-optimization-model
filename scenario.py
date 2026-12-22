@@ -316,4 +316,46 @@ def mission_cost(distance_km, evacuees, capacity):
     # Total : tous les trajets, plus 1 minute d'embarquement par personne
     return trips * one_trip + evacuees * T_LOAD
 
-def make_scenario(n_missions, fleet, t_lim, seed): ...
+def make_scenario(n_missions=160, fleet=(1, 3, 1), t_lim=20.0, seed=42):
+    """
+    Génère un scénario de base : des sites au hasard autour de la base.
+    Même graine (seed) = même scénario : toute l'équipe a les mêmes données.
+
+    Reçoit :
+      n_missions : nombre de sites (160 par défaut)
+      fleet      : (nb de petits, nb de moyens, nb de grands) hélicoptères, (1, 3, 1) par défaut
+      t_lim      : heures de vol maximum par hélicoptère (20 h par défaut)
+      seed       : graine du hasard (42 par défaut)
+    Renvoie : cost (M, H), reward (M,), t_lim, positions (M, 2) en km, capacities (H,)
+    Exemple : cost, reward, t_lim, positions, capacities = make_scenario()
+              cost.shape   # -> (160, 5)
+    """
+    # Générateur de hasard reproductible
+    rng = np.random.default_rng(seed)
+
+    # Position de chaque site, au hasard dans la zone (base en (0, 0))
+    x = rng.uniform(*AREA_X, size=n_missions)
+    y = rng.uniform(*AREA_Y, size=n_missions)
+    positions = np.column_stack([x, y])      # tableau (M, 2) : une ligne = (x, y) d'un site
+
+    # Distance base-site à vol d'oiseau : racine(x² + y²)
+    distances = np.hypot(x, y)
+
+    # Personnes à évacuer par site : un entier entre 1 et 25
+    reward = rng.integers(1, 26, size=n_missions).astype(float)
+
+    # La flotte : (1, 3, 1) -> ["small", "medium", "medium", "medium", "large"]
+    types = ["small"] * fleet[0] + ["medium"] * fleet[1] + ["large"] * fleet[2]
+    capacities = np.array([CAPACITY[t] for t in types])   # -> [5, 14, 14, 14, 25]
+    H = len(types)
+
+    # Tableau des coûts : la durée de chaque mission pour chaque hélicoptère
+    cost = np.zeros((n_missions, H))
+    for m in range(n_missions):
+        for h in range(H):
+            cost[m, h] = mission_cost(distances[m], reward[m], capacities[h])
+
+    # Garde-fou : vérifie que tout respecte les conventions
+    validate_scenario(cost, reward, t_lim)
+
+    return cost, reward, float(t_lim), positions, capacities
