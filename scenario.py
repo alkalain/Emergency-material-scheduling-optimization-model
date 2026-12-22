@@ -157,8 +157,29 @@ def load_toy():
 
     return cost, reward, t_lim
 
+# =============================================================================
+# RÈGLES (évaluer et corriger un plan)
+# =============================================================================
 
-def fitness(plan, reward): ...
+def fitness(plan, reward, H):
+    """
+    Nombre de personnes sauvées par un plan (la "fitness", éq. 5 de l'article).
+    On additionne reward[m] pour chaque mission faite par un vrai hélicoptère ;
+    les missions envoyées au véhicule fictif (numéro H) ne comptent pas.
+    Ne vérifie PAS la limite d'heures (voir is_feasible).
+
+    Reçoit : plan (M,), reward (M,), H (nombre d'hélicoptères réels)
+    Renvoie : un nombre (personnes sauvées)
+    Exemple : fitness([0, 2, 0, 2, 0, 1], reward, H=2)   # -> 81.0 (1 + 10 + 20 + 50)
+    """
+    plan = np.asarray(plan)
+
+    # plan != H donne un tableau de True/False : True = la mission est faite
+    done = plan != H
+
+    # On garde seulement les reward des missions faites, puis on additionne
+    return float(np.asarray(reward)[done].sum())
+
 def helicopter_times(plan, cost): ...
 def is_feasible(plan, cost, t_lim): ...
 def repair(plan, cost, reward, t_lim): ...
