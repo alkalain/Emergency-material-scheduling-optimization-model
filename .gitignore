@@ -3,3 +3,4 @@ __pycache__/
 .venv/
 results/*.npz
 .DS_Store
+ems-venv/
