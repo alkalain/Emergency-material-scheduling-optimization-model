@@ -258,5 +258,37 @@ def repair(plan, cost, reward, t_lim):
             times[h] -= cost[worst, h]
     return plan
 
-def random_feasible_plan(cost, t_lim, rng): ...
+def random_feasible_plan(cost, t_lim, rng):
+    """
+    Un plan de départ au hasard, déjà faisable (article, Step 1 de la PSO).
+    On mélange les missions, puis chaque hélicoptère, l'un après l'autre,
+    prend les missions qui tiennent encore dans ses t_lim heures.
+    Les missions qui ne tiennent nulle part vont au véhicule fictif.
+
+    Reçoit : cost (M, H), t_lim, rng (générateur de hasard : np.random.default_rng(graine))
+    Renvoie : un plan (M,), faisable
+    Exemple : rng = np.random.default_rng(0)
+              random_feasible_plan(cost, 30, rng)   # un plan différent selon la graine
+    """
+    cost = np.asarray(cost)
+    M, H = cost.shape
+
+    # Au départ, toutes les missions sont au véhicule fictif (personne n'y va)
+    plan = np.full(M, H, dtype=int)
+
+    # Les missions dans un ordre au hasard (c'est ici qu'entre le hasard)
+    remaining = list(rng.permutation(M))
+
+    for h in range(H):
+        time_h = 0.0          # heures déjà utilisées par l'hélicoptère h
+        still = []            # missions qu'il ne peut pas prendre
+        for m in remaining:
+            if time_h + cost[m, h] <= t_lim:   # la mission tient encore dans ses heures
+                plan[m] = h
+                time_h += cost[m, h]
+            else:                              # trop long : on la garde pour le suivant
+                still.append(m)
+        remaining = still     # l'hélicoptère suivant essaie les missions restantes
+    return plan
+
 def make_scenario(n_missions, fleet, t_lim, seed): ...
