@@ -180,8 +180,83 @@ def fitness(plan, reward, H):
     # On garde seulement les reward des missions faites, puis on additionne
     return float(np.asarray(reward)[done].sum())
 
-def helicopter_times(plan, cost): ...
-def is_feasible(plan, cost, t_lim): ...
-def repair(plan, cost, reward, t_lim): ...
+def helicopter_times(plan, cost):
+    """
+    Heures de vol de chaque hélicoptère dans un plan.
+    Le véhicule fictif n'est pas compté (personne ne vole).
+
+    Reçoit : plan (M,), cost (M, H)
+    Renvoie : tableau (H,) : times[h] = heures de vol de l'hélicoptère h
+    Exemple : helicopter_times([0, 2, 0, 2, 0, 1], cost)   # -> [25., 25.]
+              (H1 : 3 + 2 + 20 = 25 h ; H2 : 25 h)
+    """
+    plan, cost = np.asarray(plan), np.asarray(cost)
+    M, H = cost.shape
+
+    # Garde-fou : le plan doit être bien formé avant de calculer
+    validate_plan(plan, M, H)
+
+    # Un compteur d'heures par hélicoptère, à 0 au départ
+    times = np.zeros(H)
+
+    # On parcourt les missions une par une
+    for m in range(M):
+        h = plan[m]                    # qui fait la mission m ?
+        if h < H:                      # un vrai hélicoptère (pas le fictif)
+            times[h] += cost[m, h]     # on ajoute la durée de cette mission à son compteur
+    return times
+
+
+def is_feasible(plan, cost, t_lim):
+    """
+    Vrai si AUCUN hélicoptère ne dépasse t_lim dans ce plan.
+
+    Reçoit : plan (M,), cost (M, H), t_lim
+    Renvoie : True ou False
+    Exemple : is_feasible([0, 2, 0, 2, 0, 1], cost, 30)   # -> True (25 h et 25 h)
+              is_feasible([0, 0, 0, 2, 0, 1], cost, 30)   # -> False (H1 : 40 h)
+    """
+    # + 1e-9 : petite marge pour les arrondis des nombres à virgule
+    # (sans elle, 30.000000001 h serait refusé alors que c'est 30 h)
+    return bool(np.all(helicopter_times(plan, cost) <= t_lim + 1e-9))
+
+def repair(plan, cost, reward, t_lim):
+    """
+    Rend un plan faisable : tant qu'un hélicoptère dépasse t_lim, on retire
+    sa mission la moins "rentable" (le moins de personnes par heure de vol)
+    et on l'envoie au véhicule fictif.
+    Le plan reçu n'est PAS modifié : la fonction travaille sur une copie.
+
+    Reçoit : plan (M,), cost (M, H), reward (M,), t_lim
+    Renvoie : un nouveau plan (M,), faisable
+    Exemple : repair([0, 0, 0, 2, 0, 1], cost, reward, 30)   # -> [2, 2, 0, 2, 0, 1]
+              H1 avait 40 h : on retire la mission 1 puis la mission 2 (1/3 de personne
+              par heure chacune), il reste 22 h.
+    """
+    # np.array(...) fait une COPIE : le plan d'origine (celui de la PSO) ne change pas
+    plan = np.array(plan, dtype=int)
+    cost, reward = np.asarray(cost), np.asarray(reward)
+    M, H = cost.shape
+
+    # Heures de vol de chaque hélicoptère avant réparation
+    times = helicopter_times(plan, cost)
+
+    for h in range(H):
+        # Tant que cet hélicoptère dépasse la limite...
+        while times[h] > t_lim + 1e-9:
+            # ses missions actuelles (les numéros des lignes où plan vaut h)
+            missions = np.where(plan == h)[0]
+
+            # rentabilité de chacune : personnes sauvées par heure de vol
+            ratio = reward[missions] / cost[missions, h]
+
+            # la moins rentable
+            worst = missions[np.argmin(ratio)]
+
+            # on l'abandonne (véhicule fictif) et on retire ses heures du compteur
+            plan[worst] = H
+            times[h] -= cost[worst, h]
+    return plan
+
 def random_feasible_plan(cost, t_lim, rng): ...
 def make_scenario(n_missions, fleet, t_lim, seed): ...
