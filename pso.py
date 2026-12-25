@@ -105,7 +105,7 @@ def matrix_to_plan(X):
 
 
 # ---------------------------------------------------------------------------
-# Tâche 4 : initialisation de l'essaim
+# initialisation de l'essaim
 # ---------------------------------------------------------------------------
 
 def init_swarm(cost, t_lim, n_particles=30, rng=None,
@@ -142,3 +142,31 @@ def init_swarm(cost, t_lim, n_particles=30, rng=None,
     V = rng.uniform(-1, 1, size=(n_particles, M, H + 1))
 
     return X, V
+
+# ---------------------------------------------------------------------------
+# Fausses fonctions de l'étudiant 1 (à supprimer à l'intégration)
+# ---------------------------------------------------------------------------
+
+def _fake_fitness(plan, reward, H):
+    """Évacués sauvés = somme des gains des missions pas au fictif (éq. 4-5)."""
+    plan = np.asarray(plan)
+    return float(np.asarray(reward, dtype=float)[plan < H].sum())
+
+
+def _fake_repair(plan, cost, reward, t_lim):
+    """
+    Tant qu'un hélicoptère dépasse t_lim, envoie au fictif sa mission
+    de plus faible rapport gain/coût. -> plan faisable
+    """
+    plan = np.array(plan, dtype=np.int64)
+    M, H = cost.shape
+    for h in range(H):
+        while True:
+            idx = np.where(plan == h)[0]
+            if idx.size == 0 or cost[idx, h].sum() <= t_lim:
+                break
+            ratios = reward[idx] / cost[idx, h]
+            plan[idx[np.argmin(ratios)]] = H
+    return plan
+
+
