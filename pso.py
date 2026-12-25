@@ -192,3 +192,18 @@ def update_velocity(V, X, P_i, P_g, P_bi, c1, c2, c3, omega, rng):
             + c2 * r2 * (P_g - X)
             + c3 * r3 * (P_bi - X))
 
+
+def sigmoid(V):
+    """Éq. 3 : s(V) = 1 / (1 + exp(-V))."""
+    return 1.0 / (1.0 + np.exp(-V))
+
+
+def normalize_rows(S):
+    """Divise chaque ligne par sa somme : chaque ligne devient une loi de probabilité."""
+    return S / S.sum(axis=-1, keepdims=True)
+
+
+def velocity_to_probs(V):
+    """Sigmoïde puis normalisation par ligne (tableau 3 -> tableau 4 de l'article)."""
+    return normalize_rows(sigmoid(V))
+
