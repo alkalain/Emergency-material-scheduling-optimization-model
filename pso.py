@@ -70,11 +70,18 @@ def plan_to_matrix(plan, H):
 
     Lève ValueError si une valeur est hors de [0, H].
     """
-    # 1. plan = np.asarray(plan, dtype=np.int64)
-    # 2. vérifier plan.min() >= 0 et plan.max() <= H
-    # 3. X = np.zeros((M, H + 1), dtype=np.int8)
-    # 4. X[np.arange(M), plan] = 1
-    raise NotImplementedError
+    plan = np.asarray(plan, dtype=np.int64)
+
+    if plan.ndim != 1:
+        raise ValueError("plan doit être un tableau à une dimension")
+
+    M = plan.shape[0]
+    if M > 0 and (plan.min() < 0 or plan.max() > H):
+        raise ValueError(f"Les valeurs du plan doivent être dans [0, {H}]")
+
+    X = np.zeros((M, H + 1), dtype=np.int8)
+    X[np.arange(M), plan] = 1
+    return X
 
 
 def matrix_to_plan(X):
