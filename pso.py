@@ -56,7 +56,7 @@ def _fake_random_feasible_plan(cost, t_lim, rng):
     return plan                            # ce qui reste est déjà au fictif
 
 # ---------------------------------------------------------------------------
-# Tâches 2 et 3 : conversions plan <-> matrice
+# Conversions plan <-> matrice
 # ---------------------------------------------------------------------------
 
 def plan_to_matrix(plan, H):
@@ -90,12 +90,16 @@ def matrix_to_plan(X):
 
     Lève ValueError si une ligne n'a pas exactement un 1.
     """
-    # 1. vérifier (X.sum(axis=1) == 1).all()
-    # 2. return np.argmax(X, axis=1)
+    X = np.asarray(X)
 
-    if not (X.sum(axis=1) == 1).all():
-        raise ValueError
-    # return np.argmax(X,axis=1)
+    if X.ndim != 2:
+        raise ValueError("X doit être une matrice à deux dimensions")
+
+    # Chaque entrée doit valoir 0 ou 1, et chaque ligne contenir exactement un 1
+    if not np.isin(X, (0, 1)).all() or not (X.sum(axis=1) == 1).all():
+        raise ValueError("Chaque ligne de X doit contenir exactement un 1 (le reste à 0)")
+
+    return np.argmax(X, axis=1).astype(np.int64)
 
     
 
