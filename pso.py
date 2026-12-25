@@ -264,3 +264,48 @@ def update_bests(X, fit, P_i, fit_pi, P_g, fit_g):
         P_g, fit_g = X[b].astype(float), float(fit[b])
     return P_i, fit_pi, P_bi, P_g, fit_g
 
+
+# ---------------------------------------------------------------------------
+# Boucle principale
+# ---------------------------------------------------------------------------
+
+DEFAULT_PARAMS = {"n_particles": 30, "n_iter": 2000,
+                  "c1": 2.0, "c2": 0.0, "c3": 1.0, "omega": 1.0}
+
+
+def run_pso(cost, reward, t_lim, params=None, seed=0,
+            plan_generator=_fake_random_feasible_plan,
+            fitness=_fake_fitness, repair=_fake_repair):
+    """
+    -> best_plan, best_fitness, history
+    history = {"best": [...], "mean": [...], "repairs": [...]}
+    (la clé "diversity" sera ajoutée à l'étape 4)
+    """
+    p = {**DEFAULT_PARAMS, **(params or {})}
+    cost = np.asarray(cost, dtype=float)
+    reward = np.asarray(reward, dtype=float)
+    M, H = cost.shape
+    rng = np.random.default_rng(seed)
+
+    X, V = init_swarm(cost, t_lim, p["n_particles"], rng, plan_generator)
+
+    def evaluate(X):
+        return np.array([fitness(matrix_to_plan(x), reward, H) for x in X])
+
+    fit = evaluate(X)
+    P_i, fit_pi = X.astype(float), fit.copy()
+    P_g, fit_g = X[int(np.argmax(fit))].astype(float), float(fit.max())
+    P_bi = P_g.copy()
+
+    history = {"best": [], "mean": [], "repairs": []}
+    n_repairs = 0
+    for _ in range(p["n_iter"]):
+        fit = evaluate(X)
+        P_i, fit_pi, P_bi, P_g, fit_g = update_bests(X, fit, P_i, fit_pi, P_g, fit_g)
+        history["best"].append(fit_g)
+        history["mean"].append(float(fit.mean()))
+        history["repairs"].append(n_repairs)
+        X, V, n_repairs = swarm_step(X, V, P_i, P_g, P_bi, p, rng,
+                                     cost, reward, t_lim, repair)
+
+    return matrix_to_plan(P_g.astype(int)), fit_g, history
