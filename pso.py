@@ -1,0 +1,132 @@
+"""
+pso.py : cœur de la PSO discrète (Étudiant 2)
+
+Étape 2 : représentation des particules.
+
+Conventions
+-----------
+- M : nombre de missions
+- H : nombre d'hélicoptères réels
+- Véhicules : indices 0..H-1 = hélicoptères, indice H = véhicule fictif (F)
+- Plan : np.ndarray d'entiers, forme (M,), plan[m] = indice du véhicule de la mission m
+- Matrice de position X : np.ndarray, forme (M, H+1), exactement un 1 par ligne
+- Essaim : X de forme (n_particles, M, H+1), V de forme (n_particles, M, H+1)
+"""
+
+import numpy as np
+
+
+# ---------------------------------------------------------------------------
+# Fausses fonctions de l'étudiant 1 (à supprimer à l'intégration)
+# ---------------------------------------------------------------------------
+def _fake_helicopter_times(plan, cost):
+    """Temps total par hélicoptère. cost : (M, H). -> tableau (H,)"""
+    plan = np.asarray(plan, dtype=np.int64)
+    M, H = cost.shape
+    times = np.zeros(H)
+    for m in range(M):
+        if plan[m] < H:                  # on ignore le fictif (indice H)
+            times[plan[m]] += cost[m, plan[m]]
+    return times
+
+
+def _fake_random_feasible_plan(cost, t_lim, rng):
+    """
+    Plan faisable aléatoire :
+    1. permutation aléatoire des missions
+    2. pour chaque hélicoptère, ajouter des missions tant que t_lim n'est pas dépassé
+    3. les missions restantes vont au fictif (indice H)
+    -> plan (M,)
+    """
+    M, H = cost.shape
+    plan = np.full(M, H, dtype=np.int64)   # tout au fictif au départ
+    remaining = list(rng.permutation(M))   # missions non encore affectées
+
+    for h in range(H):
+        total = 0.0
+        still_remaining = []
+        for m in remaining:
+            if total + cost[m, h] <= t_lim:
+                plan[m] = h
+                total += cost[m, h]
+            else:
+                still_remaining.append(m)  # pourra être prise par l'hélico suivant
+        remaining = still_remaining
+
+    return plan                            # ce qui reste est déjà au fictif
+
+# ---------------------------------------------------------------------------
+# Tâches 2 et 3 : conversions plan <-> matrice
+# ---------------------------------------------------------------------------
+
+def plan_to_matrix(plan, H):
+    """
+    Convertit un plan en matrice binaire (M, H+1) avec un seul 1 par ligne.
+
+    Paramètres
+    ----------
+    plan : array-like d'entiers, forme (M,), valeurs dans [0, H]
+    H    : nombre d'hélicoptères réels (le fictif a l'indice H)
+
+    Lève ValueError si une valeur est hors de [0, H].
+    """
+    # 1. plan = np.asarray(plan, dtype=np.int64)
+    # 2. vérifier plan.min() >= 0 et plan.max() <= H
+    # 3. X = np.zeros((M, H + 1), dtype=np.int8)
+    # 4. X[np.arange(M), plan] = 1
+    raise NotImplementedError
+
+
+def matrix_to_plan(X):
+    """
+    Convertit une matrice binaire (M, H+1) en plan (M,).
+
+    Lève ValueError si une ligne n'a pas exactement un 1.
+    """
+    # 1. vérifier (X.sum(axis=1) == 1).all()
+    # 2. return np.argmax(X, axis=1)
+
+    if not (X.sum(axis=1) == 1).all():
+        raise ValueError
+    # return np.argmax(X,axis=1)
+
+    
+
+
+# ---------------------------------------------------------------------------
+# Tâche 4 : initialisation de l'essaim
+# ---------------------------------------------------------------------------
+
+def init_swarm(cost, t_lim, n_particles=30, rng=None,
+               plan_generator=_fake_random_feasible_plan):
+    """
+    Initialise l'essaim.
+
+    Paramètres
+    ----------
+    cost           : tableau (M, H) en heures
+    t_lim          : échéance en heures
+    n_particles    : taille de l'essaim (30 par défaut, comme l'article)
+    rng            : np.random.Generator (créé avec default_rng() si None)
+    plan_generator : fonction (cost, t_lim, rng) -> plan faisable.
+                     Par défaut la fausse version ; à l'intégration, passer
+                     scenario.random_feasible_plan.
+
+    Retourne
+    --------
+    X : (n_particles, M, H+1), positions binaires
+    V : (n_particles, M, H+1), vitesses aléatoires dans [-1, 1]
+    """
+    # 1. M, H = cost.shape
+    # 2. rng = rng or np.random.default_rng()
+    # 3. pour chaque particule : plan = plan_generator(cost, t_lim, rng)
+    #                            X[i] = plan_to_matrix(plan, H)
+    # 4. V = rng.uniform(-1, 1, size=(n_particles, M, H + 1))
+    M,H = cost.shape
+    rng = rng or np.random.default_rng()
+    for n in range(n_particles):
+        plan = plan_generator(cost, t_lim, rng)
+        X[n] = plan_to_matrix(plan, H)
+    V = rng.uniform(-1, 1, size=(n_particles, M, H + 1))
+
+    return (X,V)
