@@ -128,16 +128,17 @@ def init_swarm(cost, t_lim, n_particles=30, rng=None,
     X : (n_particles, M, H+1), positions binaires
     V : (n_particles, M, H+1), vitesses aléatoires dans [-1, 1]
     """
-    # 1. M, H = cost.shape
-    # 2. rng = rng or np.random.default_rng()
-    # 3. pour chaque particule : plan = plan_generator(cost, t_lim, rng)
-    #                            X[i] = plan_to_matrix(plan, H)
-    # 4. V = rng.uniform(-1, 1, size=(n_particles, M, H + 1))
-    M,H = cost.shape
-    rng = rng or np.random.default_rng()
+    cost = np.asarray(cost, dtype=float)
+    M, H = cost.shape
+
+    if rng is None:
+        rng = np.random.default_rng()
+
+    X = np.zeros((n_particles, M, H + 1), dtype=np.int8)
     for n in range(n_particles):
         plan = plan_generator(cost, t_lim, rng)
         X[n] = plan_to_matrix(plan, H)
+
     V = rng.uniform(-1, 1, size=(n_particles, M, H + 1))
 
-    return (X,V)
+    return X, V
