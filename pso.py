@@ -170,3 +170,25 @@ def _fake_repair(plan, cost, reward, t_lim):
     return plan
 
 
+# ---------------------------------------------------------------------------
+# règles de l'essaim
+# ---------------------------------------------------------------------------
+
+def update_velocity(V, X, P_i, P_g, P_bi, c1, c2, c3, omega, rng):
+    """
+    Éq. 7 (avec inertie omega, = 1 dans l'article) :
+    V <- omega*V + c1*r1*(p_i - x) + c2*r2*(p_g - x) + c3*r3*(p_bi - x)
+
+    V, X, P_i : (n, M, H+1) ; P_g, P_bi : (M, H+1) (diffusés sur les n particules).
+    r1, r2, r3 : un tirage dans [0, 1] par particule et par itération.
+    """
+    n = V.shape[0]
+    r1 = rng.random((n, 1, 1))
+    r2 = rng.random((n, 1, 1))
+    r3 = rng.random((n, 1, 1))
+    X = X.astype(float)
+    return (omega * V
+            + c1 * r1 * (P_i - X)
+            + c2 * r2 * (P_g - X)
+            + c3 * r3 * (P_bi - X))
+
