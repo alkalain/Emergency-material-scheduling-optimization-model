@@ -219,3 +219,29 @@ def sample_plans(probs, rng):
     idx = (u > cum).sum(axis=-1)                 # nombre de seuils dépassés
     return np.minimum(idx, probs.shape[-1] - 1)  # évite les dépassements dus aux arrondis
 
+
+def swarm_step(X, V, P_i, P_g, P_bi, params, rng, cost, reward, t_lim,
+               repair=_fake_repair):
+    """
+    Un déplacement de tout l'essaim :
+    vitesse (éq. 7) -> sigmoïde + normalisation -> tirage -> réparation.
+
+    Retourne X_new (n, M, H+1), V_new, n_repairs (nb de plans modifiés par la réparation).
+    """
+    n, M, K = X.shape
+    H = K - 1
+
+    V = update_velocity(V, X, P_i, P_g, P_bi,
+                        params["c1"], params["c2"], params["c3"],
+                        params["omega"], rng)
+    plans = sample_plans(velocity_to_probs(V), rng)
+
+    X_new = np.zeros_like(X)
+    n_repairs = 0
+    for i in range(n):
+        repaired = repair(plans[i], cost, reward, t_lim)
+        if not np.array_equal(repaired, plans[i]):
+            n_repairs += 1
+        X_new[i] = plan_to_matrix(repaired, H)
+    return X_new, V, n_repairs
+
