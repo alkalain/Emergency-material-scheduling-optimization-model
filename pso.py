@@ -245,3 +245,22 @@ def swarm_step(X, V, P_i, P_g, P_bi, params, rng, cost, reward, t_lim,
         X_new[i] = plan_to_matrix(repaired, H)
     return X_new, V, n_repairs
 
+
+def update_bests(X, fit, P_i, fit_pi, P_g, fit_g):
+    """
+    Met à jour les trois mémoires (organigramme de la figure 3).
+    - p_i  : meilleure position de chaque particule        (n, M, H+1)
+    - p_bi : meilleure position de l'itération courante    (M, H+1)
+    - p_g  : meilleure position de tout l'essaim jusqu'ici (M, H+1)
+    """
+    better = fit > fit_pi
+    P_i[better] = X[better]
+    fit_pi[better] = fit[better]
+
+    b = int(np.argmax(fit))
+    P_bi = X[b].astype(float)
+
+    if fit[b] > fit_g:
+        P_g, fit_g = X[b].astype(float), float(fit[b])
+    return P_i, fit_pi, P_bi, P_g, fit_g
+
