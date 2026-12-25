@@ -207,3 +207,15 @@ def velocity_to_probs(V):
     """Sigmoïde puis normalisation par ligne (tableau 3 -> tableau 4 de l'article)."""
     return normalize_rows(sigmoid(V))
 
+
+def sample_plans(probs, rng):
+    """
+    Tire un véhicule par mission selon les probabilités de sa ligne.
+    probs : (n, M, H+1) -> plans : (n, M), entiers dans [0, H]
+    Méthode : inversion de la fonction de répartition, sans boucle.
+    """
+    cum = np.cumsum(probs, axis=-1)
+    u = rng.random(probs.shape[:-1] + (1,))
+    idx = (u > cum).sum(axis=-1)                 # nombre de seuils dépassés
+    return np.minimum(idx, probs.shape[-1] - 1)  # évite les dépassements dus aux arrondis
+
