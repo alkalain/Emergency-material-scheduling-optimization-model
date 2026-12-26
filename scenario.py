@@ -1,11 +1,18 @@
 """
-scenario.py — Étudiant 1 : environnement, scénarios et règles du problème.
+Ce fichier décrit l'ENVIRONNEMENT (le monde simulé), les RÈGLES (calculer un
+plan, vérifier qu'il respecte la limite d'heures, le réparer) et les SCÉNARIOS
+(des situations précises). La PSO (pso.py) utilise ces fonctions mais ne
+modifie jamais les données.
 
-Ce fichier fournit les DONNÉES (les scénarios) et les RÈGLES (calculer un plan,
-vérifier qu'il respecte la limite d'heures, le réparer). La PSO (pso.py) utilise
-ces fonctions mais ne modifie jamais les données.
+PLAN DU FICHIER
+  1. ENVIRONNEMENT   class Environment : base, zone, hélicoptères,
+                     mission_cost (durée d'une mission), make_scenario
+  2. VALIDATION      validate_scenario, validate_plan (garde-fous)
+  3. RÈGLES          fitness, helicopter_times, is_feasible, repair,
+                     random_feasible_plan
+  4. SCÉNARIOS       load_toy (jouet de l'article), make_scenario (base)
 
-CONVENTIONS — à respecter dans tout le projet (détails : docs/hypotheses.md)
+CONVENTIONS — à respecter dans tout le projet
 ---------------------------------------------------------------------------
   M      = nombre de missions (sites à évacuer)
   H      = nombre d'hélicoptères réels
@@ -203,47 +210,7 @@ def validate_plan(plan, M, H):
     assert np.all((plan >= 0) & (plan <= H)), f"plan : valeurs entre 0 et {H} (fictif)"
 
 
-# =============================================================================
-# SCÉNARIOS (les données)
-# =============================================================================
 
-def load_toy():
-    """
-    Scénario jouet : l'exemple du tableau 5 de l'article.
-    6 missions, 2 hélicoptères, 30 h maximum chacun, 101 personnes au total.
-
-    Sert à TESTER le code, car on connaît la bonne réponse :
-      - le plan de l'article [0, 2, 0, 2, 0, 1] sauve 81 personnes (25 h / 25 h) ;
-      - le meilleur plan possible [0, 2, 0, 0, 1, 1] sauve 96 personnes (23 h / 30 h),
-        vérifié en testant les 729 plans possibles.
-    Si la PSO trouve 96 sur ce scénario, elle fonctionne.
-
-    Reçoit : rien
-    Renvoie : cost (6, 2), reward (6,), t_lim
-    Exemple : cost, reward, t_lim = load_toy()
-              cost[3, 1]   # -> 6.0 : la mission 4 prend 6 h à H2
-    """
-    # Heures de vol : une LIGNE par mission, colonne 0 = H1, colonne 1 = H2
-    cost = np.array([
-        #  H1   H2
-        [   3,   3],   # mission 1
-        [  15,  15],   # mission 2
-        [   2,   1],   # mission 3
-        [  18,   6],   # mission 4
-        [  20,   5],   # mission 5
-        [1000,  25],   # mission 6 : 1000 h = impossible pour H1 (trop petit)
-    ], dtype=float)    # dtype=float : nombres à virgule (des heures)
-
-    # Personnes sauvées par mission, dans le même ordre que les lignes de cost
-    reward = np.array([1, 5, 10, 15, 20, 50], dtype=float)
-
-    # Heures de vol maximum pour chaque hélicoptère
-    t_lim = 30.0
-
-    # Garde-fou : vérifie que les tableaux respectent les conventions
-    validate_scenario(cost, reward, t_lim)
-
-    return cost, reward, t_lim
 
 # =============================================================================
 # RÈGLES (évaluer et corriger un plan)
@@ -378,9 +345,53 @@ def random_feasible_plan(cost, t_lim, rng):
                 still.append(m)
         remaining = still     # l'hélicoptère suivant essaie les missions restantes
     return plan
+
+
+
 # =============================================================================
-# SCÉNARIO DE BASE (générer de grands scénarios)
+# SCÉNARIOS (des situations précises dans l'environnement)
+#   load_toy      : le jouet de l'article (tableau 5), pour tester le code
+#   make_scenario : le scénario de base (160 sites), pour les vrais résultats
+#                   (raccourci pour Environment().make_scenario())
 # =============================================================================
+
+def load_toy():
+    """
+    Scénario jouet : l'exemple du tableau 5 de l'article.
+    6 missions, 2 hélicoptères, 30 h maximum chacun, 101 personnes au total.
+
+    Sert à TESTER le code, car on connaît la bonne réponse :
+      - le plan de l'article [0, 2, 0, 2, 0, 1] sauve 81 personnes (25 h / 25 h) ;
+      - le meilleur plan possible [0, 2, 0, 0, 1, 1] sauve 96 personnes (23 h / 30 h),
+        vérifié en testant les 729 plans possibles.
+    Si la PSO trouve 96 sur ce scénario, elle fonctionne.
+
+    Reçoit : rien
+    Renvoie : cost (6, 2), reward (6,), t_lim
+    Exemple : cost, reward, t_lim = load_toy()
+              cost[3, 1]   # -> 6.0 : la mission 4 prend 6 h à H2
+    """
+    # Heures de vol : une LIGNE par mission, colonne 0 = H1, colonne 1 = H2
+    cost = np.array([
+        #  H1   H2
+        [   3,   3],   # mission 1
+        [  15,  15],   # mission 2
+        [   2,   1],   # mission 3
+        [  18,   6],   # mission 4
+        [  20,   5],   # mission 5
+        [1000,  25],   # mission 6 : 1000 h = impossible pour H1 (trop petit)
+    ], dtype=float)    # dtype=float : nombres à virgule (des heures)
+
+    # Personnes sauvées par mission, dans le même ordre que les lignes de cost
+    reward = np.array([1, 5, 10, 15, 20, 50], dtype=float)
+
+    # Heures de vol maximum pour chaque hélicoptère
+    t_lim = 30.0
+
+    # Garde-fou : vérifie que les tableaux respectent les conventions
+    validate_scenario(cost, reward, t_lim)
+
+    return cost, reward, t_lim
 
 
 def make_scenario(n_missions=160, fleet=(1, 3, 1), t_lim=20.0, seed=42):
