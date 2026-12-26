@@ -23,36 +23,124 @@ EXEMPLE (scénario jouet, M = 6 missions, H = 2 hélicoptères)
   -> H1 (0) fait les missions 1, 3 et 5 ; H2 (1) fait la mission 6 ;
      les missions 2 et 4 vont au véhicule fictif (2) : personne n'y va.
 """
+from dataclasses import dataclass, field
+
 import numpy as np
 
-
 # =============================================================================
-# CONSTANTES (hypothèses de l'article, section III.B)
-# Elles servent à calculer les temps de mission du scénario de base
-# (voir mission_cost et make_scenario). Le scénario jouet ne les utilise pas :
-# ses temps sont donnés directement par le tableau 5 de l'article.
+# ENVIRONNEMENT
+# Le TYPE de monde simulé, sous forme d'un objet : ses entités, leurs
+# propriétés et la loi qui donne la durée d'une mission. C'est lui qui
+# fabrique les scénarios (make_scenario).
+#
+# Entités : une base, des sites (missions) avec des personnes à évacuer,
+#           des hélicoptères de 3 types, et le véhicule fictif (indice H)
+#           pour les missions que personne ne fait.
+# Règle   : chaque hélicoptère a un temps de vol maximum, t_lim (en heures).
+#           Sa valeur dépend du scénario (30 h pour le jouet, 20 h pour la base).
+# Source  : Andreeva-Mori et al. (2015), sections II.D et III.
+#
+# Exemple :
+#   env = Environment()                    # le monde de l'article
+#   cost, reward, t_lim, positions, capacities = env.make_scenario()
+#   rapide = Environment(speed_kmh=278)    # un autre monde : hélicoptères plus rapides
 # =============================================================================
 
-# Conversion : 1 nœud (unité de vitesse en aviation) = 1,852 km/h
-KNOT_KMH = 1.852
+@dataclass
+class Environment:
+    """
+    Le monde simulé. Les valeurs par défaut sont celles de l'article ;
+    on peut en changer une pour tester un autre monde, par exemple
+    Environment(speed_kmh=278) ou Environment(t_load=2 / 60).
+    """
+    # --- La base : tous les hélicoptères partent d'ici et y reviennent (km)
+    base: tuple = (0.0, 0.0)
 
-# Nombre de places selon le type d'hélicoptère
-CAPACITY = {"small": 5, "medium": 14, "large": 25}
+    # --- La zone sinistrée autour de la base (km, Fig. 8 de l'article)
+    area_x: tuple = (-40.0, 60.0)
+    area_y: tuple = (-10.0, 80.0)
 
-# Vitesse de croisière, la même pour tous : 100 nœuds = 185,2 km/h
-SPEED_KMH = 100 * KNOT_KMH
+    # --- Les sites : personnes à évacuer par site, entre 1 et 25
+    #     (l'article découpe les grosses missions en blocs de 25, section III.A)
+    evacuees_min: int = 1
+    evacuees_max: int = 25
 
-# Décollage + atterrissage : 10 minutes par aller-retour (converties en heures)
-T_TL = 10 / 60
+    # --- Les hélicoptères (section III.B)
+    # Nombre de places selon le type
+    capacity: dict = field(default_factory=lambda: {"small": 5, "medium": 14, "large": 25})
+    # Vitesse de croisière, la même pour tous : 100 nœuds = 185,2 km/h (1 nœud = 1,852 km/h)
+    speed_kmh: float = 100 * 1.852
+    # Décollage + atterrissage : 10 minutes par aller-retour (en heures)
+    t_tl: float = 10 / 60
+    # Embarquement : 1 minute par personne (en heures)
+    t_load: float = 1 / 60
 
-# Embarquement : 1 minute par personne (convertie en heures)
-T_LOAD = 1 / 60
+    def mission_cost(self, distance_km, evacuees, capacity):
+        """
+        La loi du monde : heures de vol d'une mission (éq. 8 de l'article).
+        Si le site a plus de personnes que de places, le même hélicoptère fait
+        plusieurs allers-retours (article, section II.D).
 
-# Taille de la zone sinistrée en km, la base est en (0, 0) (Fig. 8 de l'article).
-# Les sites du scénario de base sont placés au hasard dans cette zone.
-AREA_X = (-40.0, 60.0)
-AREA_Y = (-10.0, 80.0)
+        temps = trajets × (aller-retour + décollage/atterrissage) + embarquement de chaque personne
 
+        Reçoit : distance base-site (km), nombre de personnes, places de l'hélicoptère
+        Renvoie : un nombre d'heures
+        Exemple : Environment().mission_cost(50, 25, 5)    # -> 3.95 h : petit, 5 trajets
+                  Environment().mission_cost(50, 25, 25)   # -> 1.12 h : grand, 1 trajet
+        """
+        # Nombre d'allers-retours : on arrondit au-dessus (25 personnes, 5 places -> 5 trajets)
+        trips = int(np.ceil(evacuees / capacity))
+
+        # Un aller-retour = 2 × distance / vitesse, plus le décollage et l'atterrissage
+        one_trip = 2 * distance_km / self.speed_kmh + self.t_tl
+
+        # Total : tous les trajets, plus le temps d'embarquement de chaque personne
+        return trips * one_trip + evacuees * self.t_load
+
+    def make_scenario(self, n_missions=160, fleet=(1, 3, 1), t_lim=20.0, seed=42):
+        """
+        Fabrique un scénario de base DANS cet environnement : des sites au hasard
+        dans la zone. Même graine (seed) = même scénario pour toute l'équipe.
+
+        Reçoit :
+          n_missions : nombre de sites (160 par défaut)
+          fleet      : (nb de petits, nb de moyens, nb de grands) hélicoptères, (1, 3, 1) par défaut
+          t_lim      : heures de vol maximum par hélicoptère (20 h par défaut)
+          seed       : graine du hasard (42 par défaut)
+        Renvoie : cost (M, H), reward (M,), t_lim, positions (M, 2) en km, capacities (H,)
+        Exemple : cost, reward, t_lim, positions, capacities = Environment().make_scenario()
+                  cost.shape   # -> (160, 5)
+        """
+        # Générateur de hasard reproductible
+        rng = np.random.default_rng(seed)
+
+        # Position de chaque site, au hasard dans la zone
+        x = rng.uniform(*self.area_x, size=n_missions)
+        y = rng.uniform(*self.area_y, size=n_missions)
+        positions = np.column_stack([x, y])      # tableau (M, 2) : une ligne = (x, y) d'un site
+
+        # Distance base-site à vol d'oiseau (Pythagore)
+        distances = np.hypot(x - self.base[0], y - self.base[1])
+
+        # Personnes à évacuer par site : un entier entre evacuees_min et evacuees_max
+        reward = rng.integers(self.evacuees_min, self.evacuees_max + 1,
+                              size=n_missions).astype(float)
+
+        # La flotte : (1, 3, 1) -> ["small", "medium", "medium", "medium", "large"]
+        types = ["small"] * fleet[0] + ["medium"] * fleet[1] + ["large"] * fleet[2]
+        capacities = np.array([self.capacity[t] for t in types])   # -> [5, 14, 14, 14, 25]
+        H = len(types)
+
+        # Tableau des coûts : la durée de chaque mission pour chaque hélicoptère
+        cost = np.zeros((n_missions, H))
+        for m in range(n_missions):
+            for h in range(H):
+                cost[m, h] = self.mission_cost(distances[m], reward[m], capacities[h])
+
+        # Garde-fou : vérifie que tout respecte les conventions
+        validate_scenario(cost, reward, t_lim)
+
+        return cost, reward, float(t_lim), positions, capacities
 
 # =============================================================================
 # VALIDATION (garde-fous)
@@ -115,7 +203,7 @@ def validate_plan(plan, M, H):
     assert np.all((plan >= 0) & (plan <= H)), f"plan : valeurs entre 0 et {H} (fictif)"
 
 
-    # =============================================================================
+# =============================================================================
 # SCÉNARIOS (les données)
 # =============================================================================
 
@@ -294,32 +382,11 @@ def random_feasible_plan(cost, t_lim, rng):
 # SCÉNARIO DE BASE (générer de grands scénarios)
 # =============================================================================
 
-def mission_cost(distance_km, evacuees, capacity):
-    """
-    Heures de vol d'une mission (éq. 8 de l'article, étendue aux allers-retours).
-    Si le site a plus de personnes que de places, l'hélicoptère fait plusieurs
-    allers-retours (choix du groupe, voir docs/hypotheses.md).
-
-    temps = trajets × (aller-retour + décollage/atterrissage) + embarquement de chaque personne
-
-    Reçoit : distance base-site (km), nombre de personnes, places de l'hélicoptère
-    Renvoie : un nombre d'heures
-    Exemple : mission_cost(50, 25, 5)    # -> 3.95 h : petit (5 places), 5 trajets
-              mission_cost(50, 25, 25)   # -> 1.12 h : grand (25 places), 1 trajet
-    """
-    # Nombre d'allers-retours : on arrondit au-dessus (25 personnes, 5 places -> 5 trajets)
-    trips = int(np.ceil(evacuees / capacity))
-
-    # Un aller-retour = 2 × distance / vitesse, plus le décollage et l'atterrissage
-    one_trip = 2 * distance_km / SPEED_KMH + T_TL
-
-    # Total : tous les trajets, plus 1 minute d'embarquement par personne
-    return trips * one_trip + evacuees * T_LOAD
 
 def make_scenario(n_missions=160, fleet=(1, 3, 1), t_lim=20.0, seed=42):
     """
-    Génère un scénario de base : des sites au hasard autour de la base.
-    Même graine (seed) = même scénario : toute l'équipe a les mêmes données.
+    Scénario de base dans l'environnement de l'article (raccourci pour
+    Environment().make_scenario()). Même graine (seed) = même scénario.
 
     Reçoit :
       n_missions : nombre de sites (160 par défaut)
@@ -330,32 +397,5 @@ def make_scenario(n_missions=160, fleet=(1, 3, 1), t_lim=20.0, seed=42):
     Exemple : cost, reward, t_lim, positions, capacities = make_scenario()
               cost.shape   # -> (160, 5)
     """
-    # Générateur de hasard reproductible
-    rng = np.random.default_rng(seed)
-
-    # Position de chaque site, au hasard dans la zone (base en (0, 0))
-    x = rng.uniform(*AREA_X, size=n_missions)
-    y = rng.uniform(*AREA_Y, size=n_missions)
-    positions = np.column_stack([x, y])      # tableau (M, 2) : une ligne = (x, y) d'un site
-
-    # Distance base-site à vol d'oiseau : racine(x² + y²)
-    distances = np.hypot(x, y)
-
-    # Personnes à évacuer par site : un entier entre 1 et 25
-    reward = rng.integers(1, 26, size=n_missions).astype(float)
-
-    # La flotte : (1, 3, 1) -> ["small", "medium", "medium", "medium", "large"]
-    types = ["small"] * fleet[0] + ["medium"] * fleet[1] + ["large"] * fleet[2]
-    capacities = np.array([CAPACITY[t] for t in types])   # -> [5, 14, 14, 14, 25]
-    H = len(types)
-
-    # Tableau des coûts : la durée de chaque mission pour chaque hélicoptère
-    cost = np.zeros((n_missions, H))
-    for m in range(n_missions):
-        for h in range(H):
-            cost[m, h] = mission_cost(distances[m], reward[m], capacities[h])
-
-    # Garde-fou : vérifie que tout respecte les conventions
-    validate_scenario(cost, reward, t_lim)
-
-    return cost, reward, float(t_lim), positions, capacities
+    # Raccourci : le scénario est fabriqué par l'environnement de l'article
+    return Environment().make_scenario(n_missions=n_missions, fleet=fleet, t_lim=t_lim, seed=seed)
