@@ -14,46 +14,7 @@ Conventions
 """
 
 import numpy as np
-
-
-# ---------------------------------------------------------------------------
-# Fausses fonctions de l'étudiant 1 (à supprimer à l'intégration)
-# ---------------------------------------------------------------------------
-def _fake_helicopter_times(plan, cost):
-    """Temps total par hélicoptère. cost : (M, H). -> tableau (H,)"""
-    plan = np.asarray(plan, dtype=np.int64)
-    M, H = cost.shape
-    times = np.zeros(H)
-    for m in range(M):
-        if plan[m] < H:                  # on ignore le fictif (indice H)
-            times[plan[m]] += cost[m, plan[m]]
-    return times
-
-
-def _fake_random_feasible_plan(cost, t_lim, rng):
-    """
-    Plan faisable aléatoire :
-    1. permutation aléatoire des missions
-    2. pour chaque hélicoptère, ajouter des missions tant que t_lim n'est pas dépassé
-    3. les missions restantes vont au fictif (indice H)
-    -> plan (M,)
-    """
-    M, H = cost.shape
-    plan = np.full(M, H, dtype=np.int64)   # tout au fictif au départ
-    remaining = list(rng.permutation(M))   # missions non encore affectées
-
-    for h in range(H):
-        total = 0.0
-        still_remaining = []
-        for m in remaining:
-            if total + cost[m, h] <= t_lim:
-                plan[m] = h
-                total += cost[m, h]
-            else:
-                still_remaining.append(m)  # pourra être prise par l'hélico suivant
-        remaining = still_remaining
-
-    return plan                            # ce qui reste est déjà au fictif
+import scenario
 
 # ---------------------------------------------------------------------------
 # Conversions plan <-> matrice
@@ -109,7 +70,7 @@ def matrix_to_plan(X):
 # ---------------------------------------------------------------------------
 
 def init_swarm(cost, t_lim, n_particles=30, rng=None,
-               plan_generator=_fake_random_feasible_plan):
+               plan_generator=scenario.random_feasible_plan):
     """
     Initialise l'essaim.
 
@@ -142,33 +103,6 @@ def init_swarm(cost, t_lim, n_particles=30, rng=None,
     V = rng.uniform(-1, 1, size=(n_particles, M, H + 1))
 
     return X, V
-
-# ---------------------------------------------------------------------------
-# Fausses fonctions de l'étudiant 1 (à supprimer à l'intégration)
-# ---------------------------------------------------------------------------
-
-def _fake_fitness(plan, reward, H):
-    """Évacués sauvés = somme des gains des missions pas au fictif (éq. 4-5)."""
-    plan = np.asarray(plan)
-    return float(np.asarray(reward, dtype=float)[plan < H].sum())
-
-
-def _fake_repair(plan, cost, reward, t_lim):
-    """
-    Tant qu'un hélicoptère dépasse t_lim, envoie au fictif sa mission
-    de plus faible rapport gain/coût. -> plan faisable
-    """
-    plan = np.array(plan, dtype=np.int64)
-    M, H = cost.shape
-    for h in range(H):
-        while True:
-            idx = np.where(plan == h)[0]
-            if idx.size == 0 or cost[idx, h].sum() <= t_lim:
-                break
-            ratios = reward[idx] / cost[idx, h]
-            plan[idx[np.argmin(ratios)]] = H
-    return plan
-
 
 # ---------------------------------------------------------------------------
 # règles de l'essaim
@@ -221,7 +155,7 @@ def sample_plans(probs, rng):
 
 
 def swarm_step(X, V, P_i, P_g, P_bi, params, rng, cost, reward, t_lim,
-               repair=_fake_repair):
+               repair=scenario.repair):
     """
     Un déplacement de tout l'essaim :
     vitesse (éq. 7) -> sigmoïde + normalisation -> tirage -> réparation.
@@ -274,8 +208,8 @@ DEFAULT_PARAMS = {"n_particles": 30, "n_iter": 2000,
 
 
 def run_pso(cost, reward, t_lim, params=None, seed=0,
-            plan_generator=_fake_random_feasible_plan,
-            fitness=_fake_fitness, repair=_fake_repair):
+            plan_generator=scenario.random_feasible_plan,
+            fitness=scenario.fitness, repair=scenario.repair):
     """
     -> best_plan, best_fitness, history
     history = {"best": [...], "mean": [...], "repairs": [...]}
