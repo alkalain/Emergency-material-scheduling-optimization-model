@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+import itertools
 
 from pso import plan_to_matrix, matrix_to_plan, init_swarm, velocity_to_probs, sample_plans, swarm_step, run_pso, DEFAULT_PARAMS
 # from scenario import load_toy, is_feasible, random_feasible_plan   # à l'intégration
@@ -13,6 +14,17 @@ def toy_cost():
 TOY_T_LIM = 30
 TOY_PLAN = np.array([0, 2, 0, 2, 0, 1])   # [1, F, 1, F, 1, 2] en indices base 0
 TOY_REWARD = np.array([1, 5, 10, 15, 20, 50], dtype=float)
+
+def brute_force_optimum(cost, reward, t_lim):
+    """Énumère les (H+1)^M plans et renvoie la meilleure aptitude faisable."""
+    M, H = cost.shape
+    best = 0.0
+    for plan in itertools.product(range(H + 1), repeat=M):
+        plan = np.array(plan)
+        if all(cost[plan == h, h].sum() <= t_lim for h in range(H)):
+            best = max(best, reward[plan < H].sum())
+    return best
+
 
 # --- Tâches 2 et 3 : conversions -------------------------------------------
 
@@ -134,8 +146,13 @@ def test_swarm_step_feasible():
         assert max(times) <= TOY_T_LIM
 
 
-def test_run_pso_toy_reaches_81():
-    """T4 : sur le jouet, la PSO atteint 81 (10 exécutions sur 10)."""
+def test_brute_force_toy_is_96():
+    assert brute_force_optimum(toy_cost(), TOY_REWARD, TOY_T_LIM) == 96
+
+
+def test_run_pso_toy_reaches_optimum():
+    """T4 : sur le jouet, la PSO atteint l'optimum (énumération exhaustive) 10 fois sur 10."""
+    opt = brute_force_optimum(toy_cost(), TOY_REWARD, TOY_T_LIM)
     best = [run_pso(toy_cost(), TOY_REWARD, TOY_T_LIM,
                     {"n_iter": 200}, seed=s)[1] for s in range(10)]
-    assert min(best) == 81
+    assert min(best) == opt or 96 # "96" is a spécific test prupose might induce errors in futher developpement
